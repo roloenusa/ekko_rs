@@ -2,7 +2,7 @@
 //!
 //! clap handles the argv layer (subcommands, `--help`, usage errors).
 
-use std::{path::PathBuf};
+use std::{path::PathBuf, process::exit};
 
 use clap::{Parser, Subcommand};
 use ekko_rs::check::check;
@@ -35,14 +35,25 @@ fn main() {
 
     match cli.command {
         Command::Check { path } => {
-            let f = std::fs::read_to_string(path).map_err(|e| e.to_string()).expect("Invalid path");
-            match check(&f) {
-                Ok(r) => println!("{r}"),
-                Err(r) => println!("{r}"),
+            match check_file(&path) {
+                Ok(file) => {
+                    println!("{file}");
+                    exit(0)
+                },
+                Err(error) => {
+                    println!("{error}");
+                    exit(1)
+                },
             }
+
         }
         Command::Run { file, target } => {
             println!("file: {:?}, target: {:?}", file, target);
         },
     }
+}
+
+fn check_file(path: &PathBuf) -> Result<String, String> {
+    let f = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    check(&f)
 }
