@@ -5,6 +5,7 @@
 use std::{path::PathBuf};
 
 use clap::{Parser, Subcommand};
+use ekko_rs::check::check;
 
 #[derive(Parser)]
 #[command(name = "ekko", about = "A tiny task-runner config tool")]
@@ -34,7 +35,11 @@ fn main() {
 
     match cli.command {
         Command::Check { path } => {
-            println!("path: {:?}", path);
+            let f = std::fs::read_to_string(path).map_err(|e| e.to_string()).expect("Invalid path");
+            match check(&f) {
+                Ok(r) => println!("{r}"),
+                Err(r) => println!("{r}"),
+            }
         }
         Command::Run { file, target } => {
             println!("file: {:?}, target: {:?}", file, target);
