@@ -5,7 +5,7 @@
 use std::{path::PathBuf, process::exit};
 
 use clap::{Parser, Subcommand};
-use ekko_rs::check::check;
+use ekko_rs::{check::check, run::{run, ProcessSink}};
 
 #[derive(Parser)]
 #[command(name = "ekko", about = "A tiny task-runner config tool")]
@@ -47,8 +47,12 @@ fn main() {
             }
 
         }
-        Command::Run { file, target } => {
-            println!("file: {:?}, target: {:?}", file, target);
+        Command::Run { file, target } => match run_file(&file, &target) {
+            Ok(()) => exit(0),
+            Err(e) => {
+                eprintln!("error: {}", e);
+                exit(1)
+            }
         },
     }
 }
@@ -56,4 +60,10 @@ fn main() {
 fn check_file(path: &PathBuf) -> Result<String, String> {
     let f = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     check(&f)
+}
+
+fn run_file(path: &PathBuf, target: &str) -> Result<(), String> {
+    let src = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+
+    run(&src, target, &mut ProcessSink)
 }
