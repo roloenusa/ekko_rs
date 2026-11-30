@@ -25,9 +25,18 @@ pub enum RunType {
     Brew,
 }
 
+pub trait CmdRunner {
+    fn emit(&self, depth: usize) -> String;
+}
+
 /// A task's `run` command, e.g. `"npm test"`. Borrows the unquoted string.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Run<'a>(pub RunType, pub &'a str);
+impl<'a> CmdRunner for Run<'a> {
+    fn emit(&self, depth: usize) -> String {
+        format!("{}run: {}", pad(depth), self.1)
+    }
+}
 
 impl<'a> Run<'a> {
     pub fn emit(&self, depth: usize) -> String {
@@ -39,15 +48,26 @@ impl<'a> Run<'a> {
     }
 }
 
-/// A single task: a name, zero or more dependencies, and exactly one run.
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Task<'a> {
-    pub name: Ident<'a>,
-    pub needs: Vec<Ref<'a>>,
-    pub run: Run<'a>,
+
+
+
+pub struct Brew<'a>(pub RunType, pub &'a str);
+impl<'a> CmdRunner for Brew<'a> {
+    fn emit(&self, depth: usize) -> String {
+        format!("{}brew: {}", pad(depth), self.1)
+    }
 }
 
-impl<'a> Task<'a> {
+
+/// A single task: a name, zero or more dependencies, and exactly one run.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Task<'a, T: CmdRunner> {
+    pub name: Ident<'a>,
+    pub needs: Vec<Ref<'a>>,
+    pub run: T,
+}
+
+impl<'a, T: CmdRunner> Task<'a, T> {
     pub fn emit(&self, depth: usize) -> String {
         let mut s: Vec<String> = Vec::new();
         s.push(format!("{}task {}", pad(depth), self.name.emit()));
@@ -69,12 +89,12 @@ impl<'a> Task<'a> {
 
 /// A group of tasks under a shared name. Groups do not nest (tasks only).
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Group<'a> {
+pub struct Group<'a, T: CmdRunner> {
     pub name: Ident<'a>,
-    pub items: Vec<Task<'a>>,
+    pub items: Vec<Task<'a, T>>,
 }
 
-impl<'a> Group<'a> {
+impl<'a, T: CmdRunner> Group<'a, T> {
     pub fn emit(&self, depth: usize) -> String {
         let mut s: Vec<String> = Vec::new();
         s.push(format!("{}group {}", pad(depth), self.name.emit()));

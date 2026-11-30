@@ -19,7 +19,7 @@
 //! into*, not from the token slice. The `Vec<Spanned>` can be dropped and the
 //! `&'a str`s inside the returned tree still point at the original source.
 
-use crate::ast::{File, Group, Ident, Item, Ref, Run, RunType, Task};
+use crate::ast::{CmdRunner, File, Group, Ident, Item, Ref, Run, RunType, Task};
 use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -128,7 +128,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     ///
     /// It may contain multiple tasks
     /// @example: group A { task b }
-    fn group(&mut self) -> Result<Group<'a>, ParseError> {
+    fn group<T: CmdRunner>(&mut self) -> Result<Group<'a, T>, ParseError> {
         self.consume_distinct(&Token::Group)?;
 
         // Get the name of this group
@@ -137,7 +137,7 @@ impl<'t, 'a> Parser<'t, 'a> {
         self.consume_distinct(&Token::LBrace)?;
 
         // Consume the task
-        let mut items: Vec<Task<'a>> = Vec::new();
+        let mut items: Vec<Task<'a, T>> = Vec::new();
         while !self.expect(&Token::RBrace) {
             items.push(self.task()?);
         }
@@ -151,7 +151,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// It may contain multiple needs
     /// It must contain a run
     /// @example: task B { needs C run "command" }
-    fn task(&mut self) -> Result<Task<'a>, ParseError> {
+    fn task(&mut self) -> Result<Task<'a, impl CmdRunner>, ParseError> {
         self.consume_distinct(&Token::Task)?;
 
         // Get the name of this group
@@ -160,7 +160,7 @@ impl<'t, 'a> Parser<'t, 'a> {
         self.consume_distinct(&Token::LBrace)?;
 
         let mut needs: Vec<Ref<'a>> = Vec::new();
-        let mut run: Option<Run<'a>> = None;
+        let mut run= None;
 
         loop {
             match self.peek().map(|s| (s.token.clone(), s.span)) {
@@ -189,7 +189,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self, cmd_type: RunType) -> Result<Run<'a>, ParseError> {
+    fn run(&mut self, cmd_type: RunType) -> Result<impl CmdRunner, ParseError> {
         let cmd_token_type = match cmd_type {
             RunType::Cmd => Token::Run,
             RunType::Brew => Token::Brew,
