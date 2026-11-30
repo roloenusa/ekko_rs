@@ -136,6 +136,7 @@ fn process_lex(lex: &str) -> Token<'_> {
         "task" => Token::Task,
         "needs" => Token::Needs,
         "run" => Token::Run,
+        "brew" => Token::Brew,
         string => Token::Ident(string),
     }
 }

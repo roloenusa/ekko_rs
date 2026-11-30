@@ -14,6 +14,7 @@
 
 use std::collections::{HashSet};
 
+use crate::ast::RunType;
 use crate::check::validate;
 use crate::graph::{Graph, TaskId, TaskTable};
 
@@ -69,19 +70,20 @@ pub fn plan(src: &str, target: &str) -> Result<Vec<String>, String> {
 pub trait CommandSink {
     /// Run one command. `Ok(())` on success; `Err(reason)` on failure, where the
     /// runner wraps `reason` into `task '<name>' failed (<reason>)`.
-    fn run(&mut self, cmd: &str) -> Result<(), String>;
+    fn run(&mut self, cmd_type: RunType, cmd: &str) -> Result<(), String>;
 }
 
 /// The production sink: run each command through `sh -c`, inheriting stdio.
 pub struct ProcessSink;
 
 impl CommandSink for ProcessSink {
-    fn run(&mut self, cmd: &str) -> Result<(), String> {
-        let status = std::process::Command::new("sh")
-            .arg("-c")
-            .arg(cmd)
-            .status()
-            .map_err(|e| e.to_string())?;
+    fn run(&mut self, cmd_type: RunType, cmd: &str) -> Result<(), String> {
+
+        let status = match cmd_type {
+            RunType::Cmd => shell(cmd),
+            RunType::Brew => brew(cmd),
+        }?;
+
         if status.success() {
             Ok(())
         } else {
@@ -93,6 +95,22 @@ impl CommandSink for ProcessSink {
     }
 }
 
+fn shell(cmd: &str) -> Result<std::process::ExitStatus, String> {
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg(cmd)
+        .status()
+        .map_err(|e| e.to_string())
+}
+
+fn brew(cmd: &str) -> Result<std::process::ExitStatus, String> {
+    let cmds = cmd.split(" ");
+    std::process::Command::new("brew")
+        .args(cmds)
+        .status()
+        .map_err(|e| e.to_string())
+}
+
 /// Validate `src`, resolve `target`, and run every task in the plan through
 /// `sink`, dependencies first. The first task whose command fails aborts the run;
 /// later tasks do not run.
@@ -101,7 +119,7 @@ pub fn run(src: &str, target: &str, sink: &mut impl CommandSink) -> Result<(), S
     let plan = plan_ids(&table, &graph, target)?;
     for task in plan {
         let node = table.node(task);
-        sink.run(node.run).map_err(|e| format!("task '{}' failed ({})", node.name, e))?;
+        sink.run(node.run.0, node.run.1).map_err(|e| format!("task '{}' failed ({})", node.name, e))?;
     };
 
     Ok(())

@@ -19,7 +19,7 @@
 //! into*, not from the token slice. The `Vec<Spanned>` can be dropped and the
 //! `&'a str`s inside the returned tree still point at the original source.
 
-use crate::ast::{File, Group, Ident, Item, Ref, Run, Task};
+use crate::ast::{File, Group, Ident, Item, Ref, Run, RunType, Task};
 use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -174,8 +174,11 @@ impl<'t, 'a> Parser<'t, 'a> {
                 },
                 // No needs, grab it and move on
                 Some((Token::Needs, _)) if needs.is_empty() => needs = self.needs()?,
+
                 // No run. Grab it and move on.
-                Some((Token::Run, _)) if run.is_none() => run = Some(self.run()?),
+                Some((Token::Run, _)) if run.is_none() => run = Some(self.run(RunType::Cmd)?),
+                Some((Token::Brew, _)) if run.is_none() => run = Some(self.run(RunType::Brew)?),
+
                 // This is unexpected token.
                 Some((_, span)) => return Err(ParseError::UnexpectedToken { span }),
                 None => return Err(ParseError::UnexpectedEof),
@@ -186,11 +189,16 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self) -> Result<Run<'a>, ParseError> {
-        self.consume_distinct(&Token::Run)?;
+    fn run(&mut self, cmd_type: RunType) -> Result<Run<'a>, ParseError> {
+        let cmd_token_type = match cmd_type {
+            RunType::Cmd => Token::Run,
+            RunType::Brew => Token::Brew,
+        };
+
+        self.consume_distinct(&cmd_token_type)?;
         let (tok, span) = self.consume()?;
         match tok {
-            Token::Str(s) => Ok(Run(s)),
+            Token::Str(s) => Ok(Run(cmd_type, s)),
             _ => Err(ParseError::UnexpectedToken { span }),
         }
     }

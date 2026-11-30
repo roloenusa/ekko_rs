@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::ast::{File, Group, Ref, Task};
+use crate::ast::{File, Group, Ref, RunType, Task};
 use crate::token::Span;
 
 /// A task's identity: its index into the table's `nodes`. `Copy` and cheap, so
@@ -26,7 +26,7 @@ pub struct TaskNode<'a> {
     /// Full name: `build.compile` for a task `compile` in group `build`, or just
     /// `test` for a top-level task.
     pub name: String,
-    pub run: &'a str,
+    pub run: (RunType, &'a str),
     pub needs: Vec<Ref<'a>>,
 }
 
@@ -59,7 +59,7 @@ impl<'a> TaskTable<'a> {
 
     pub fn add(&mut self, name: &str, task: Task<'a>) -> Result<(), GraphError> {
         let name = String::from(name);
-        let run = task.run.0;
+        let run = (task.run.0, task.run.1);
         let needs = task.needs;
 
         if self.index.contains_key(&name) {

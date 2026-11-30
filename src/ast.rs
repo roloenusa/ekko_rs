@@ -19,13 +19,23 @@ impl<'a> Ident<'a> {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum RunType {
+    Cmd,
+    Brew,
+}
+
 /// A task's `run` command, e.g. `"npm test"`. Borrows the unquoted string.
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Run<'a>(pub &'a str);
+pub struct Run<'a>(pub RunType, pub &'a str);
 
 impl<'a> Run<'a> {
     pub fn emit(&self, depth: usize) -> String {
-        format!("{}run: {}", pad(depth), self.0)
+        let t = match self.0 {
+            RunType::Cmd => "run",
+            RunType::Brew => "brew",
+        };
+        format!("{}{t}: {}", pad(depth), self.1)
     }
 }
 

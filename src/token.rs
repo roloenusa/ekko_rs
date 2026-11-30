@@ -13,6 +13,7 @@ pub enum Token<'a> {
     Task,
     Needs,
     Run,
+    Brew,
 
     // Punctuation.
     LBrace, // {
