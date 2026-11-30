@@ -47,3 +47,4 @@ There are a lot of other ideas that can be interesting to explore as well:
 * Should we have conditionals for a task such as OS type?
 * Should `before` and `after` keywords be available? Technically this can be accomplished by organizing a task with its ordered needs, but it's not a clean flow. `before` and `after` add a world of complexity that may not be needed, but fun to explore.
 * Should we have a clean task `needs` flow that allows to use a shorthand for internal tasks within a group?
+* I want to have some way to allow string interpolation, flag passing etc to allow this commands to be slighly more dynamic. This would really help with making it a top tier tool rather than some static runner
