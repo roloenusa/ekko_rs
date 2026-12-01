@@ -56,6 +56,7 @@ pub enum ParseError {
 struct Parser<'t, 'a> {
     tokens: &'t [Spanned<'a>],
     pos: usize,
+    commands: HashMap<&'static str, CommandFactory>
 }
 
 impl<'t, 'a> Parser<'t, 'a> {
@@ -219,11 +220,13 @@ impl<'t, 'a> Parser<'t, 'a> {
             _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
-        match keyword {
-            Token::Run => Ok(Box::new(ShellCommand::new(s))),
-            Token::Brew => Ok(Box::new(BrewCommand::new(s))),
+        let function = match keyword {
+            Token::Run => self.commands.get("run").expect("Missing command"),
+            Token::Brew => self.commands.get("brew").expect("Missing command"),
             _ => return Err(ParseError::UnexpectedEof),
-        }
+        };
+
+        Ok(function(s))
     }
 
     /// Parse needs
@@ -280,7 +283,7 @@ impl<'t, 'a> Parser<'t, 'a> {
 
 /// Parse a token stream into a `File`, or report the first error.
 pub fn parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, ParseError> {
-    let mut parser = Parser { tokens, pos: 0 };
+    let mut parser = Parser { tokens, pos: 0, commands: default_commands() };
     parser.file()
 }
 
