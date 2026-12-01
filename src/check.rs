@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn renders_a_single_task() {
         let out = check(r#"task clean { run "rm -rf dist" }"#).unwrap();
-        assert_eq!(out, "task clean\n  run: rm -rf dist");
+        assert_eq!(out, "task clean\n  run: -c rm -rf dist");
     }
 
     #[test]
@@ -128,14 +128,14 @@ mod tests {
         let out = check(src).unwrap();
         assert_eq!(
             out,
-            "group build\n  task compile\n    run: tsc\ntask test\n  needs: build.compile\n  run: npm test"
+            "group build\n  task compile\n    run: -c tsc\ntask test\n  needs: build.compile\n  run: -c npm test"
         );
     }
 
     #[test]
     fn renders_a_group_with_a_task() {
         let out = check(r#"group build { task clean { run "rm -rf dist" } }"#).unwrap();
-        assert_eq!(out, "group build\n  task clean\n    run: rm -rf dist");
+        assert_eq!(out, "group build\n  task clean\n    run: -c rm -rf dist");
     }
 
     #[test]

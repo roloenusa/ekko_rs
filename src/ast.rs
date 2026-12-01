@@ -7,7 +7,7 @@
 //! Every text-bearing node borrows `&'a str` from the source, so the lifetime
 //! `'a` rides down from `File` to the leaves, exactly like `Token<'a>`.
 
-use crate::token::Span;
+use crate::{command::TaskCommand, token::Span};
 
 /// A name as written in the source (a task or group identifier).
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -19,22 +19,12 @@ impl<'a> Ident<'a> {
     }
 }
 
-/// A task's `run` command, e.g. `"npm test"`. Borrows the unquoted string.
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub struct Run<'a>(pub &'a str);
-
-impl<'a> Run<'a> {
-    pub fn emit(&self, depth: usize) -> String {
-        format!("{}run: {}", pad(depth), self.0)
-    }
-}
-
 /// A single task: a name, zero or more dependencies, and exactly one run.
-#[derive(Debug, PartialEq, Eq, Clone)]
+// #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Task<'a> {
     pub name: Ident<'a>,
     pub needs: Vec<Ref<'a>>,
-    pub run: Run<'a>,
+    pub run: Box<dyn TaskCommand + 'a>,
 }
 
 impl<'a> Task<'a> {
@@ -52,13 +42,13 @@ impl<'a> Task<'a> {
             s.push(format!("{}needs: {}", pad(depth + 1), needs));
         }
 
-        s.push(self.run.emit(depth + 1));
+        s.push(self.run.invocation().emit(depth + 1));
         s.join("\n")
     }
 }
 
 /// A group of tasks under a shared name. Groups do not nest (tasks only).
-#[derive(Debug, PartialEq, Eq, Clone)]
+// #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Group<'a> {
     pub name: Ident<'a>,
     pub items: Vec<Task<'a>>,
@@ -77,7 +67,7 @@ impl<'a> Group<'a> {
 }
 
 /// A whole `ekko.conf`: an ordered list of top-level items.
-#[derive(Debug, PartialEq, Eq, Clone)]
+// #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct File<'a> {
     pub items: Vec<Item<'a>>,
 }
@@ -100,7 +90,7 @@ impl<'a> File<'a> {
 }
 
 /// A top-level item: either a group or a task, never both.
-#[derive(Debug, PartialEq, Eq, Clone)]
+// #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Item<'a> {
     Group(Group<'a>),
     Task(Task<'a>),
@@ -127,6 +117,6 @@ impl<'a> PartialEq for Ref<'a> {
     }
 }
 
-fn pad(depth: usize) -> String {
+pub fn pad(depth: usize) -> String {
     " ".repeat(depth * 2)
 }

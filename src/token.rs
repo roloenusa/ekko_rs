@@ -12,7 +12,7 @@ pub enum Token<'a> {
     Group,
     Task,
     Needs,
-    Run,
+    Cmd(CmdToken),
 
     // Punctuation.
     LBrace, // {
@@ -23,6 +23,15 @@ pub enum Token<'a> {
     Ident(&'a str),
     Str(&'a str),
 }
+
+#[derive(Debug, PartialEq, Eq, Clone, Hash)]
+pub enum CmdToken {
+    // Keywords.
+    Run,
+    Brew,
+}
+
+
 
 /// A byte range into the source: `start..end`, with `end` exclusive, so
 /// `&src[span.start..span.end]` is the exact text the token came from.

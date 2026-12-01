@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::ast::{File, Group, Ref, Task};
+use crate::command::TaskCommand;
 use crate::token::Span;
 
 /// A task's identity: its index into the table's `nodes`. `Copy` and cheap, so
@@ -21,18 +22,18 @@ pub struct TaskId(pub usize);
 
 /// One task, flattened out of the tree. `needs` are still the raw `Ref`s from
 /// the parser; Part 2 turns them into `TaskId` edges.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskNode<'a> {
     /// Full name: `build.compile` for a task `compile` in group `build`, or just
     /// `test` for a top-level task.
     pub name: String,
-    pub run: &'a str,
+    pub run: Box<dyn TaskCommand + 'a>,
     pub needs: Vec<Ref<'a>>,
 }
 
 /// Every task in one flat vec, plus a full-name lookup. `nodes[id.0]` is the
 /// node for `id`; `index[name]` is the id for a full name.
-#[derive(Debug, Clone)]
+// #[derive(Debug, Clone)]
 pub struct TaskTable<'a> {
     nodes: Vec<TaskNode<'a>>,
     index: HashMap<String, TaskId>,
@@ -59,7 +60,7 @@ impl<'a> TaskTable<'a> {
 
     pub fn add(&mut self, name: &str, task: Task<'a>) -> Result<(), GraphError> {
         let name = String::from(name);
-        let run = task.run.0;
+        let run = task.run;
         let needs = task.needs;
 
         if self.index.contains_key(&name) {
@@ -270,7 +271,9 @@ mod tests {
 
         let node = t.node(id);
         assert_eq!(node.name, "clean");
-        assert_eq!(node.run, "rm -rf dist");
+        let invocation = node.run.invocation();
+        assert_eq!(invocation.program, "sh");
+        assert_eq!(invocation.args, ["-c", "rm -rf dist"]);
         assert!(node.needs.is_empty());
     }
 
@@ -324,7 +327,7 @@ mod tests {
     fn rejects_duplicate_full_names() {
         let tokens = lex(r#"task a { run "x" } task a { run "y" }"#).expect("should lex");
         let file = parse(&tokens).expect("should parse");
-        let err = build_table(file).expect_err("duplicate names should fail");
+        let err = build_table(file).err().expect("duplicate names should fail");
         assert_eq!(
             err,
             GraphError::DuplicateTask {
