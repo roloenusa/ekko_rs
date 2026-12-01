@@ -1,4 +1,4 @@
-use crate::token::{Span, Spanned, Token};
+use crate::token::{CmdToken, Span, Spanned, Token};
 
 /// What can go wrong while lexing.
 #[derive(Debug, PartialEq, Eq)]
@@ -135,8 +135,8 @@ fn process_lex(lex: &str) -> Token<'_> {
         "group" => Token::Group,
         "task" => Token::Task,
         "needs" => Token::Needs,
-        "run" => Token::Run,
-        "brew" => Token::Brew,
+        "run" => Token::Cmd(CmdToken::Run),
+        "brew" => Token::Cmd(CmdToken::Brew),
         string => Token::Ident(string),
     }
 }
@@ -244,7 +244,7 @@ mod tests {
         // r0 u1 n2 ' '3 "4 n5 p6 m7 ' '8 t9 e10 s11 t12 "13
         assert_eq!(
             lex("run \"npm test\"").unwrap(),
-            vec![sp(Token::Run, 0, 3), sp(Token::Str("npm test"), 4, 14)],
+            vec![sp(Token::Cmd(CmdToken::Run), 0, 3), sp(Token::Str("npm test"), 4, 14)],
         );
     }
 

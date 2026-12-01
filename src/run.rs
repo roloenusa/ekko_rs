@@ -94,22 +94,6 @@ impl CommandSink for ProcessSink {
     }
 }
 
-fn shell(cmd: &str) -> Result<std::process::ExitStatus, String> {
-    std::process::Command::new("sh")
-        .arg("-c")
-        .arg(cmd)
-        .status()
-        .map_err(|e| e.to_string())
-}
-
-fn brew(cmd: &str) -> Result<std::process::ExitStatus, String> {
-    let cmds = cmd.split(" ");
-    std::process::Command::new("brew")
-        .args(cmds)
-        .status()
-        .map_err(|e| e.to_string())
-}
-
 /// Validate `src`, resolve `target`, and run every task in the plan through
 /// `sink`, dependencies first. The first task whose command fails aborts the run;
 /// later tasks do not run.

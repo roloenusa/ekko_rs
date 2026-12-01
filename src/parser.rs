@@ -23,14 +23,14 @@ use std::collections::HashMap;
 
 use crate::ast::{File, Group, Ident, Item, Ref, Task};
 use crate::command::{BrewCommand, ShellCommand, TaskCommand};
-use crate::token::{Span, Spanned, Token};
+use crate::token::{CmdToken, Span, Spanned, Token};
 
 type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
 
-fn default_commands() -> HashMap<&'static str, CommandFactory> {
+fn default_commands() -> HashMap<CmdToken, CommandFactory> {
     HashMap::from([
-        ("run", build_shell as CommandFactory),
-        ("brew", build_brew as CommandFactory),
+        (CmdToken::Run, build_shell as CommandFactory),
+        (CmdToken::Brew, build_brew as CommandFactory),
     ])
 }
 
@@ -56,7 +56,7 @@ pub enum ParseError {
 struct Parser<'t, 'a> {
     tokens: &'t [Spanned<'a>],
     pos: usize,
-    commands: HashMap<&'static str, CommandFactory>
+    commands: HashMap<CmdToken, CommandFactory>
 }
 
 impl<'t, 'a> Parser<'t, 'a> {
@@ -102,6 +102,19 @@ impl<'t, 'a> Parser<'t, 'a> {
             Some((Token::Ident(s), _)) => {
                 self.next();
                 Ok(Ident(s))
+            }
+            Some((_, span)) => Err(ParseError::UnexpectedToken { span }),
+            None => Err(ParseError::UnexpectedEof),
+        }
+    }
+
+    /// Take the current token and verify it's a `Cmd`.
+    /// If there is a match, then consume it and move the pointer forward.
+    fn consume_cmd(&mut self) -> Result<CmdToken, ParseError> {
+        match self.peek().map(|s| (s.token.clone(), s.span)) {
+            Some((Token::Cmd(s), _)) => {
+                self.next();
+                Ok(s)
             }
             Some((_, span)) => Err(ParseError::UnexpectedToken { span }),
             None => Err(ParseError::UnexpectedEof),
@@ -198,8 +211,7 @@ impl<'t, 'a> Parser<'t, 'a> {
                 Some((Token::Needs, _)) if needs.is_empty() => needs = self.needs()?,
 
                 // No run. Grab it and move on.
-                Some((Token::Run, _)) if run.is_none() => run = Some(self.run(Token::Run)?),
-                Some((Token::Brew, _)) if run.is_none() => run = Some(self.run(Token::Brew)?),
+                Some((Token::Cmd(_), _)) if run.is_none() => run = Some(self.run()?),
 
                 // This is unexpected token.
                 Some((_, span)) => return Err(ParseError::UnexpectedToken { span }),
@@ -211,8 +223,8 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self, keyword: Token<'a>) -> Result<Box<dyn TaskCommand + 'a>, ParseError> {
-        self.consume_distinct(&keyword)?;
+    fn run(&mut self) -> Result<Box<dyn TaskCommand + 'a>, ParseError> {
+        let cmd = self.consume_cmd()?;
 
         let (tok, span) = self.consume()?;
         let s = match tok {
@@ -220,11 +232,7 @@ impl<'t, 'a> Parser<'t, 'a> {
             _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
-        let function = match keyword {
-            Token::Run => self.commands.get("run").expect("Missing command"),
-            Token::Brew => self.commands.get("brew").expect("Missing command"),
-            _ => return Err(ParseError::UnexpectedEof),
-        };
+        let function = self.commands.get(&cmd).expect("Missing command");
 
         Ok(function(s))
     }
