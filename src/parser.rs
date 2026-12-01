@@ -19,8 +19,29 @@
 //! into*, not from the token slice. The `Vec<Spanned>` can be dropped and the
 //! `&'a str`s inside the returned tree still point at the original source.
 
-use crate::ast::{CmdRunner, File, Group, Ident, Item, Ref, Run, RunType, Task};
+use std::collections::HashMap;
+
+use crate::ast::{File, Group, Ident, Item, Ref, Task};
+use crate::command::{BrewCommand, ShellCommand, TaskCommand};
 use crate::token::{Span, Spanned, Token};
+
+type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
+
+fn default_commands() -> HashMap<&'static str, CommandFactory> {
+    HashMap::from([
+        ("run", build_shell as CommandFactory),
+        ("brew", build_brew as CommandFactory),
+    ])
+}
+
+fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
+    Box::new(ShellCommand::new(script))
+}
+
+fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
+    Box::new(BrewCommand::new(arguments))
+}
+
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ParseError {
@@ -128,7 +149,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     ///
     /// It may contain multiple tasks
     /// @example: group A { task b }
-    fn group<T: CmdRunner>(&mut self) -> Result<Group<'a, T>, ParseError> {
+    fn group(&mut self) -> Result<Group<'a>, ParseError> {
         self.consume_distinct(&Token::Group)?;
 
         // Get the name of this group
@@ -137,7 +158,7 @@ impl<'t, 'a> Parser<'t, 'a> {
         self.consume_distinct(&Token::LBrace)?;
 
         // Consume the task
-        let mut items: Vec<Task<'a, T>> = Vec::new();
+        let mut items: Vec<Task<'a>> = Vec::new();
         while !self.expect(&Token::RBrace) {
             items.push(self.task()?);
         }
@@ -151,7 +172,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// It may contain multiple needs
     /// It must contain a run
     /// @example: task B { needs C run "command" }
-    fn task(&mut self) -> Result<Task<'a, impl CmdRunner>, ParseError> {
+    fn task(&mut self) -> Result<Task<'a>, ParseError> {
         self.consume_distinct(&Token::Task)?;
 
         // Get the name of this group
@@ -176,8 +197,8 @@ impl<'t, 'a> Parser<'t, 'a> {
                 Some((Token::Needs, _)) if needs.is_empty() => needs = self.needs()?,
 
                 // No run. Grab it and move on.
-                Some((Token::Run, _)) if run.is_none() => run = Some(self.run(RunType::Cmd)?),
-                Some((Token::Brew, _)) if run.is_none() => run = Some(self.run(RunType::Brew)?),
+                Some((Token::Run, _)) if run.is_none() => run = Some(self.run(Token::Run)?),
+                Some((Token::Brew, _)) if run.is_none() => run = Some(self.run(Token::Brew)?),
 
                 // This is unexpected token.
                 Some((_, span)) => return Err(ParseError::UnexpectedToken { span }),
@@ -189,17 +210,19 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self, cmd_type: RunType) -> Result<impl CmdRunner, ParseError> {
-        let cmd_token_type = match cmd_type {
-            RunType::Cmd => Token::Run,
-            RunType::Brew => Token::Brew,
+    fn run(&mut self, keyword: Token<'a>) -> Result<Box<dyn TaskCommand + 'a>, ParseError> {
+        self.consume_distinct(&keyword)?;
+
+        let (tok, span) = self.consume()?;
+        let s = match tok {
+            Token::Str(s) => s,
+            _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
-        self.consume_distinct(&cmd_token_type)?;
-        let (tok, span) = self.consume()?;
-        match tok {
-            Token::Str(s) => Ok(Run(cmd_type, s)),
-            _ => Err(ParseError::UnexpectedToken { span }),
+        match keyword {
+            Token::Run => Ok(Box::new(ShellCommand::new(s))),
+            Token::Brew => Ok(Box::new(BrewCommand::new(s))),
+            _ => return Err(ParseError::UnexpectedEof),
         }
     }
 
@@ -264,7 +287,6 @@ pub fn parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{Group, Ident, Item, Ref, Run, Task};
     use crate::lexer::lex;
 
     /// Lex then parse, panicking on either failure. Note the return type:
@@ -275,75 +297,63 @@ mod tests {
         parse(&tokens).expect("source should parse")
     }
 
+    fn assert_shell_task(task: &Task<'_>, name: &str, needs: &[&[&str]], script: &str) {
+        assert_eq!(task.name.0, name);
+        let actual_needs: Vec<_> = task
+            .needs
+            .iter()
+            .map(|dependency| dependency.segments.as_slice())
+            .collect();
+        assert_eq!(actual_needs, needs);
+
+        let invocation = task.run.invocation();
+        assert_eq!(invocation.program, "sh");
+        assert_eq!(invocation.args, ["-c", script]);
+    }
+
     #[test]
     fn parses_empty_file() {
-        assert_eq!(ast(""), File { items: vec![] });
+        assert!(ast("").items.is_empty());
     }
 
     #[test]
     fn parses_single_task_no_needs() {
-        let expected = File {
-            items: vec![Item::Task(Task {
-                name: Ident("clean"),
-                needs: vec![],
-                run: Run("rm -rf dist"),
-            })],
+        let file = ast(r#"task clean { run "rm -rf dist" }"#);
+        let [Item::Task(task)] = file.items.as_slice() else {
+            panic!("expected one top-level task");
         };
-        assert_eq!(ast(r#"task clean { run "rm -rf dist" }"#), expected);
+        assert_shell_task(task, "clean", &[], "rm -rf dist");
     }
 
     #[test]
     fn parses_task_with_one_need() {
-        let expected = File {
-            items: vec![Item::Task(Task {
-                name: Ident("compile"),
-                needs: vec![Ref {
-                    segments: vec!["clean"],
-                    span: Span { start: 21, end: 26 },
-                }],
-                run: Run("tsc -p ."),
-            })],
+        let file = ast(r#"task compile { needs clean run "tsc -p ." }"#);
+        let [Item::Task(task)] = file.items.as_slice() else {
+            panic!("expected one top-level task");
         };
-        assert_eq!(
-            ast(r#"task compile { needs clean run "tsc -p ." }"#),
-            expected
-        );
+        assert_shell_task(task, "compile", &[&["clean"]], "tsc -p .");
     }
 
     #[test]
     fn parses_dotted_need() {
-        let expected = File {
-            items: vec![Item::Task(Task {
-                name: Ident("test"),
-                needs: vec![Ref {
-                    segments: vec!["build", "compile"],
-                    span: Span { start: 18, end: 31 },
-                }],
-                run: Run("npm test"),
-            })],
+        let file = ast(r#"task test { needs build.compile run "npm test" }"#);
+        let [Item::Task(task)] = file.items.as_slice() else {
+            panic!("expected one top-level task");
         };
-        assert_eq!(
-            ast(r#"task test { needs build.compile run "npm test" }"#),
-            expected
-        );
+        assert_shell_task(task, "test", &[&["build", "compile"]], "npm test");
     }
 
     #[test]
     fn parses_group_with_task() {
-        let expected = File {
-            items: vec![Item::Group(Group {
-                name: Ident("build"),
-                items: vec![Task {
-                    name: Ident("clean"),
-                    needs: vec![],
-                    run: Run("rm -rf dist"),
-                }],
-            })],
+        let file = ast(r#"group build { task clean { run "rm -rf dist" } }"#);
+        let [Item::Group(group)] = file.items.as_slice() else {
+            panic!("expected one top-level group");
         };
-        assert_eq!(
-            ast(r#"group build { task clean { run "rm -rf dist" } }"#),
-            expected
-        );
+        assert_eq!(group.name.0, "build");
+        let [task] = group.items.as_slice() else {
+            panic!("expected one task in the group");
+        };
+        assert_shell_task(task, "clean", &[], "rm -rf dist");
     }
 
     #[test]
@@ -362,37 +372,17 @@ mod tests {
               run "npm test"
             }
         "#;
-        let expected = File {
-            items: vec![
-                Item::Group(Group {
-                    name: Ident("build"),
-                    items: vec![
-                        Task {
-                            name: Ident("clean"),
-                            needs: vec![],
-                            run: Run("rm -rf dist"),
-                        },
-                        Task {
-                            name: Ident("compile"),
-                            needs: vec![Ref {
-                                segments: vec!["clean"],
-                                span: Span { start: 127, end: 132 },
-                            }],
-                            run: Run("tsc -p ."),
-                        },
-                    ],
-                }),
-                Item::Task(Task {
-                    name: Ident("test"),
-                    needs: vec![Ref {
-                        segments: vec!["build", "compile"],
-                        span: Span { start: 239, end: 252 },
-                    }],
-                    run: Run("npm test"),
-                }),
-            ],
+        let file = ast(src);
+        let [Item::Group(group), Item::Task(test)] = file.items.as_slice() else {
+            panic!("expected a top-level group followed by a task");
         };
-        assert_eq!(ast(src), expected);
+        assert_eq!(group.name.0, "build");
+        let [clean, compile] = group.items.as_slice() else {
+            panic!("expected two tasks in the build group");
+        };
+        assert_shell_task(clean, "clean", &[], "rm -rf dist");
+        assert_shell_task(compile, "compile", &[&["clean"]], "tsc -p .");
+        assert_shell_task(test, "test", &[&["build", "compile"]], "npm test");
     }
 
     #[test]

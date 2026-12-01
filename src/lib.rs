@@ -5,3 +5,4 @@ pub mod lexer;
 pub mod parser;
 pub mod run;
 pub mod token;
+pub mod command;

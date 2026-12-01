@@ -14,8 +14,8 @@
 
 use std::collections::{HashSet};
 
-use crate::ast::RunType;
 use crate::check::validate;
+use crate::command::{Invocation};
 use crate::graph::{Graph, TaskId, TaskTable};
 
 /// Resolve `target` and walk its dependencies into a run order of `TaskId`s.
@@ -70,19 +70,18 @@ pub fn plan(src: &str, target: &str) -> Result<Vec<String>, String> {
 pub trait CommandSink {
     /// Run one command. `Ok(())` on success; `Err(reason)` on failure, where the
     /// runner wraps `reason` into `task '<name>' failed (<reason>)`.
-    fn run(&mut self, cmd_type: RunType, cmd: &str) -> Result<(), String>;
+    fn run(&mut self, invocation: Invocation<'_>) -> Result<(), String>;
 }
 
 /// The production sink: run each command through `sh -c`, inheriting stdio.
 pub struct ProcessSink;
 
 impl CommandSink for ProcessSink {
-    fn run(&mut self, cmd_type: RunType, cmd: &str) -> Result<(), String> {
-
-        let status = match cmd_type {
-            RunType::Cmd => shell(cmd),
-            RunType::Brew => brew(cmd),
-        }?;
+    fn run(&mut self, invocation: Invocation<'_>) -> Result<(), String> {
+        let status = std::process::Command::new(invocation.program)
+        .args(invocation.args)
+        .status()
+        .map_err(|e| e.to_string())?;
 
         if status.success() {
             Ok(())
@@ -119,7 +118,7 @@ pub fn run(src: &str, target: &str, sink: &mut impl CommandSink) -> Result<(), S
     let plan = plan_ids(&table, &graph, target)?;
     for task in plan {
         let node = table.node(task);
-        sink.run(node.run.0, node.run.1).map_err(|e| format!("task '{}' failed ({})", node.name, e))?;
+        sink.run(node.run.invocation()).map_err(|e| format!("task '{}' failed ({})", node.name, e))?;
     };
 
     Ok(())
@@ -132,14 +131,20 @@ mod tests {
     /// Records the commands it is handed, and optionally fails one of them, so
     /// execution order and stop-on-failure are testable without real processes.
     struct FakeSink {
-        seen: Vec<String>,
+        seen: Vec<(String, Vec<String>)>,
         fail_on: Option<String>,
     }
 
     impl CommandSink for FakeSink {
-        fn run(&mut self, cmd: &str) -> Result<(), String> {
-            self.seen.push(cmd.to_string());
-            if self.fail_on.as_deref() == Some(cmd) {
+        fn run(&mut self, invocation: Invocation<'_>) -> Result<(), String> {
+            let first_argument = invocation.args.get(1).copied();
+            let should_fail = first_argument == self.fail_on.as_deref();
+            let should_fail = should_fail && self.fail_on.is_some();
+            self.seen.push((
+                invocation.program.to_owned(),
+                invocation.args.into_iter().map(str::to_owned).collect(),
+            ));
+            if should_fail {
                 Err("exit 1".into())
             } else {
                 Ok(())
@@ -156,7 +161,14 @@ mod tests {
         "#;
         let mut sink = FakeSink { seen: vec![], fail_on: None };
         run(src, "t", &mut sink).unwrap();
-        assert_eq!(sink.seen, vec!["cmd-y", "cmd-x", "cmd-t"]);
+        assert_eq!(
+            sink.seen,
+            vec![
+                (String::from("sh"), vec![String::from("-c"), String::from("cmd-y")]),
+                (String::from("sh"), vec![String::from("-c"), String::from("cmd-x")]),
+                (String::from("sh"), vec![String::from("-c"), String::from("cmd-t")]),
+            ]
+        );
     }
 
     #[test]
@@ -169,7 +181,13 @@ mod tests {
         let mut sink = FakeSink { seen: vec![], fail_on: Some("cmd-x".into()) };
         let err = run(src, "t", &mut sink).unwrap_err();
         assert_eq!(err, "task 'x' failed (exit 1)");
-        assert_eq!(sink.seen, vec!["cmd-y", "cmd-x"]); // cmd-t never ran
+        assert_eq!(
+            sink.seen,
+            vec![
+                (String::from("sh"), vec![String::from("-c"), String::from("cmd-y")]),
+                (String::from("sh"), vec![String::from("-c"), String::from("cmd-x")]),
+            ]
+        );
     }
 
     #[test]
