@@ -6,6 +6,8 @@
 //! is `Token<'a>` and not just `Token`: a token cannot outlive the source it
 //! points into, and the lifetime is how the compiler holds us to that.
 
+use crate::command::CmdToken;
+
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Token<'a> {
     // Keywords.
@@ -24,13 +26,13 @@ pub enum Token<'a> {
     Str(&'a str),
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Hash)]
-pub enum CmdToken {
-    // Keywords.
-    Run,
-    Brew,
-}
-
+// #[derive(Debug, PartialEq, Eq, Clone, Hash)]
+// pub enum CmdToken {
+//     // Keywords.
+//     Run,
+//     Brew,
+// }
+//
 
 
 /// A byte range into the source: `start..end`, with `end` exclusive, so

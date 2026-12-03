@@ -22,25 +22,8 @@
 use std::collections::HashMap;
 
 use crate::ast::{File, Group, Ident, Item, Ref, Task};
-use crate::command::{BrewCommand, ShellCommand, TaskCommand};
-use crate::token::{CmdToken, Span, Spanned, Token};
-
-type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
-
-fn default_commands() -> HashMap<CmdToken, CommandFactory> {
-    HashMap::from([
-        (CmdToken::Run, build_shell as CommandFactory),
-        (CmdToken::Brew, build_brew as CommandFactory),
-    ])
-}
-
-fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(ShellCommand::new(script))
-}
-
-fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(BrewCommand::new(arguments))
-}
+use crate::command::{default_commands, CmdToken, CommandFactory, TaskCommand};
+use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ParseError {
