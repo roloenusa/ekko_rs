@@ -42,7 +42,6 @@ fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
     Box::new(BrewCommand::new(arguments))
 }
 
-
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ParseError {
     /// A token appeared where the grammar did not allow it.

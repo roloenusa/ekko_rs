@@ -5,13 +5,7 @@
 use std::{path::PathBuf, process::exit};
 
 use clap::{Parser, Subcommand};
-use ekko_rs::{check::check, run::{run, ProcessSink}, CmdParser};
-
-#[derive(CmdParser)]
-#[program(name="testing", flags="pew", flags="pow")]
-struct Test<'a> {
-    test: &'a str,
-}
+use ekko_rs::{check::check, run::{run, ProcessSink}};
 
 #[derive(Parser)]
 #[command(name = "ekko", about = "A tiny task-runner config tool")]
@@ -37,10 +31,6 @@ enum Command {
 }
 
 fn main() {
-    let example = Test { test: "hello" };
-    let invocation = example.invocation();
-    println!("Program: {}, {:?}", invocation.program, invocation.args);
-
     let cli = Cli::parse();
 
     match cli.command {

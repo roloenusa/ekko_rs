@@ -1,3 +1,5 @@
+extern crate self as ekko_rs;
+
 pub mod ast;
 pub mod check;
 pub mod command;
