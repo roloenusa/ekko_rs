@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ekko_derive::CmdParser;
+use ekko_derive::{CmdParser, TokenParser};
 
 use crate::ast::pad;
 
@@ -35,22 +35,26 @@ pub struct ShellCommand<'a> {
     script: &'a str,
 }
 
+// #[derive(CmdTokens)]
+// pub enum Commands<'a> {
+//     #[args(key="brew")]
+//     BrewCommand,
+//     #[args(key="run")]
+//     ShellCommand,
+// }
 
+
+
+#[derive(TokenParser)]
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub enum CmdToken {
     // Keywords.
     // Run(ShellCommand<'a>),
     // Brew(BrewCommand<'a>),
+    #[cmd(key="run")]
     Run,
+    #[cmd(key="brew")]
     Brew,
-}
-
-pub fn process_cmd(lex: &str) -> Option<CmdToken> {
-    match lex {
-        "run" => Some(CmdToken::Run),
-        "brew" => Some(CmdToken::Brew),
-        _ => None,
-    }
 }
 
 pub type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
