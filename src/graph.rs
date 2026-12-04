@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::ast::{File, Group, Ref, Task};
-use crate::command::TaskCommand;
+use crate::command::{Command};
 use crate::token::Span;
 
 /// A task's identity: its index into the table's `nodes`. `Copy` and cheap, so
@@ -27,7 +27,7 @@ pub struct TaskNode<'a> {
     /// Full name: `build.compile` for a task `compile` in group `build`, or just
     /// `test` for a top-level task.
     pub name: String,
-    pub run: Box<dyn TaskCommand + 'a>,
+    pub run: Command<'a>,
     pub needs: Vec<Ref<'a>>,
 }
 
@@ -249,6 +249,7 @@ fn add_group<'a>(group: Group<'a>, task_table: &mut TaskTable<'a>) -> Result<(),
 mod tests {
     use super::*;
     use crate::ast::Ref;
+    use crate::command::TaskCommand;
     use crate::lexer::lex;
     use crate::parser::parse;
 

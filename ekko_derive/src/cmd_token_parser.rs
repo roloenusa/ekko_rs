@@ -55,10 +55,11 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
             // println!("{}", variant_name);
 
             for attr in &field.attrs {
-                // match the #[arg] macro on the fields
+                // match the #[cmd] macro on the fields
                 if attr.path().is_ident("cmd") {
-
                     let res = attr.parse_nested_meta(|meta| {
+
+                        // match the #[cmd key=''] on the macro
                         if meta.path.is_ident("key") {
                             let value = meta.value()?;
                             let lit: LitStr = value.parse()?;

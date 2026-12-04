@@ -33,13 +33,24 @@ pub struct ShellCommand<'a> {
     script: &'a str,
 }
 
-// #[derive(CmdTokens)]
-// pub enum Commands<'a> {
-//     #[args(key="brew")]
-//     BrewCommand,
-//     #[args(key="run")]
-//     ShellCommand,
-// }
+
+pub enum Command<'a> {
+    Run(ShellCommand<'a>),
+    Brew(BrewCommand<'a>),
+}
+
+impl TaskCommand for Command<'_> {
+    fn invocation(&self) -> Invocation<'_> {
+        match self {
+            Self::Run(command) => command.invocation(),
+            Self::Brew(command) => command.invocation(),
+        }
+    }
+}
+
+
+
+
 
 
 
@@ -55,27 +66,9 @@ pub enum CmdToken {
     Brew,
 }
 
-pub fn get_cmd_struct(cmd: CmdToken, script: &str) -> Box<dyn TaskCommand + '_> {
+pub fn get_cmd_struct(cmd: CmdToken, script: &str) -> Command<'_> {
     match cmd {
-        CmdToken::Run => Box::new(ShellCommand::new(script)),
-        CmdToken::Brew => Box::new(BrewCommand::new(script)),
+        CmdToken::Run => Command::Run(ShellCommand::new(script)),
+        CmdToken::Brew => Command::Brew(BrewCommand::new(script)),
     }
 }
-
-// pub type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
-//
-// pub fn default_commands() -> HashMap<CmdToken, CommandFactory> {
-//     HashMap::from([
-//         (CmdToken::Run, build_shell as CommandFactory),
-//         (CmdToken::Brew, build_brew as CommandFactory),
-//     ])
-// }
-//
-//
-// fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
-//     Box::new(ShellCommand::new(script))
-// }
-//
-// fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
-//     Box::new(BrewCommand::new(arguments))
-// }

@@ -135,7 +135,7 @@ fn process_lex(lex: &str) -> Token<'_> {
         return token
     }
 
-    if let Some(token) = process_cmd(lex) {
+    if let Some(token) = process_cmds(lex) {
         return token
     }
 
@@ -151,7 +151,7 @@ fn process_keywords(lex: &str) -> Option<Token<'_>> {
     }
 }
 
-fn process_cmd(lex: &str) -> Option<Token<'_>> {
+fn process_cmds(lex: &str) -> Option<Token<'_>> {
     command::process_cmd_token(lex).map(Token::Cmd)
 }
 

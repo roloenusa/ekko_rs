@@ -20,7 +20,7 @@
 //! `&'a str`s inside the returned tree still point at the original source.
 
 use crate::ast::{File, Group, Ident, Item, Ref, Task};
-use crate::command::{get_cmd_struct, CmdToken, TaskCommand};
+use crate::command::{get_cmd_struct, CmdToken, Command};
 use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -202,7 +202,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self) -> Result<Box<dyn TaskCommand + 'a>, ParseError> {
+    fn run(&mut self) -> Result<Command<'a>, ParseError> {
         let cmd = self.consume_cmd()?;
 
         let (tok, span) = self.consume()?;
@@ -211,6 +211,7 @@ impl<'t, 'a> Parser<'t, 'a> {
             _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
+        // Ok(get_cmd_struct(cmd, s))
         Ok(get_cmd_struct(cmd, s))
     }
 
@@ -275,7 +276,7 @@ pub fn parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, ParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lexer::lex;
+    use crate::{command::TaskCommand, lexer::lex};
 
     /// Lex then parse, panicking on either failure. Note the return type:
     /// `File<'_>` borrows from `src`, not from the local token vec, which is the

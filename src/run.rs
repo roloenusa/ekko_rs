@@ -15,7 +15,7 @@
 use std::collections::{HashSet};
 
 use crate::check::validate;
-use crate::command::{Invocation};
+use crate::command::{Invocation, TaskCommand};
 use crate::graph::{Graph, TaskId, TaskTable};
 
 /// Resolve `target` and walk its dependencies into a run order of `TaskId`s.
