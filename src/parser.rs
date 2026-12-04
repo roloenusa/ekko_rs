@@ -19,10 +19,8 @@
 //! into*, not from the token slice. The `Vec<Spanned>` can be dropped and the
 //! `&'a str`s inside the returned tree still point at the original source.
 
-use std::collections::HashMap;
-
 use crate::ast::{File, Group, Ident, Item, Ref, Task};
-use crate::command::{default_commands, CmdToken, CommandFactory, TaskCommand};
+use crate::command::{get_cmd_struct, CmdToken, TaskCommand};
 use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -38,7 +36,6 @@ pub enum ParseError {
 struct Parser<'t, 'a> {
     tokens: &'t [Spanned<'a>],
     pos: usize,
-    commands: HashMap<CmdToken, CommandFactory>
 }
 
 impl<'t, 'a> Parser<'t, 'a> {
@@ -214,9 +211,7 @@ impl<'t, 'a> Parser<'t, 'a> {
             _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
-        let function = self.commands.get(&cmd).expect("Missing command");
-
-        Ok(function(s))
+        Ok(get_cmd_struct(cmd, s))
     }
 
     /// Parse needs
@@ -273,7 +268,7 @@ impl<'t, 'a> Parser<'t, 'a> {
 
 /// Parse a token stream into a `File`, or report the first error.
 pub fn parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, ParseError> {
-    let mut parser = Parser { tokens, pos: 0, commands: default_commands() };
+    let mut parser = Parser { tokens, pos: 0 };
     parser.file()
 }
 

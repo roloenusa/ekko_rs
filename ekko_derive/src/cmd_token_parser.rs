@@ -1,18 +1,18 @@
 extern crate proc_macro;
 
-use std::{collections::HashMap, iter::Map};
+use std::{collections::HashMap};
 
-use syn::{Data, DeriveInput, LitStr, Variant};
+use syn::{Data, DeriveInput, LitStr};
 
-use proc_macro::{Ident, TokenStream};
+use proc_macro::{TokenStream};
 
-use quote::{format_ident, quote, IdentFragment};
+use quote::{format_ident, quote};
 
 pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     let mut generated = quote! {};
 
-    let enum_name = &ast.ident;
-    let mut program = String::new();
+    // let enum_name = &ast.ident;
+    // let mut program = String::new();
     // let mut flags= Vec::new();
 
     // // Traverse through all the attributes on the structure.
@@ -52,7 +52,7 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
         for field in &data_enum.variants {
 
             let variant_name = &field.ident;
-            println!("{}", variant_name);
+            // println!("{}", variant_name);
 
             for attr in &field.attrs {
                 // match the #[arg] macro on the fields
@@ -132,7 +132,7 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
         //     }
         // }
     }
-    println!("{:#?}", &key_map);
+    // println!("{:#?}", &key_map);
     let mut match_arms = Vec::new();
 
     for (key, val) in &key_map {
@@ -142,7 +142,9 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     }
 
     let expanded = quote! {
-        pub fn process_cmd(lex: &str) -> Option<CmdToken> {
+        /// Command Tokens. It matches the string from the the lexer
+        /// with an specific tommand token.
+        pub fn process_cmd_token(lex: &str) -> Option<CmdToken> {
             match lex {
                 #(#match_arms),*,
                 _ => None,

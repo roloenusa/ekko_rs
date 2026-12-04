@@ -152,7 +152,7 @@ fn process_keywords(lex: &str) -> Option<Token<'_>> {
 }
 
 fn process_cmd(lex: &str) -> Option<Token<'_>> {
-    command::process_cmd(lex).map(Token::Cmd)
+    command::process_cmd_token(lex).map(Token::Cmd)
 }
 
 /// Convert a byte offset into a 1-based `(line, column)`.

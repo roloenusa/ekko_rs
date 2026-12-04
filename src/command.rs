@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use ekko_derive::{CmdParser, TokenParser};
 
 use crate::ast::pad;
@@ -57,19 +55,27 @@ pub enum CmdToken {
     Brew,
 }
 
-pub type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
-
-pub fn default_commands() -> HashMap<CmdToken, CommandFactory> {
-    HashMap::from([
-        (CmdToken::Run, build_shell as CommandFactory),
-        (CmdToken::Brew, build_brew as CommandFactory),
-    ])
+pub fn get_cmd_struct(cmd: CmdToken, script: &str) -> Box<dyn TaskCommand + '_> {
+    match cmd {
+        CmdToken::Run => Box::new(ShellCommand::new(script)),
+        CmdToken::Brew => Box::new(BrewCommand::new(script)),
+    }
 }
 
-fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(ShellCommand::new(script))
-}
-
-fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(BrewCommand::new(arguments))
-}
+// pub type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
+//
+// pub fn default_commands() -> HashMap<CmdToken, CommandFactory> {
+//     HashMap::from([
+//         (CmdToken::Run, build_shell as CommandFactory),
+//         (CmdToken::Brew, build_brew as CommandFactory),
+//     ])
+// }
+//
+//
+// fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
+//     Box::new(ShellCommand::new(script))
+// }
+//
+// fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
+//     Box::new(BrewCommand::new(arguments))
+// }
