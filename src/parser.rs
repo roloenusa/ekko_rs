@@ -11,8 +11,7 @@
 //! group := "group" IDENT "{" task* "}"
 //! task  := "task" IDENT "{" attr* "}"
 //! attr  := "needs" ref | "run" STR
-//! ref   := IDENT ("." IDENT)*
-//! ```
+//! ref   := IDENT ("." IDENT)* ```
 //!
 //! Lifetime note: `parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, _>`.
 //! The returned `File` borrows `'a` from the *source text the tokens point

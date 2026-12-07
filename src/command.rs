@@ -41,19 +41,3 @@ pub enum Command<'a> {
     #[cmd(key="brew")]
     Brew(BrewCommand<'a>),
 }
-
-impl TaskCommand for Command<'_> {
-    fn invocation(&self) -> Invocation<'_> {
-        match self {
-            Self::Run(command) => command.invocation(),
-            Self::Brew(command) => command.invocation(),
-        }
-    }
-}
-
-pub fn get_cmd_struct(cmd: CmdToken, script: &str) -> Command<'_> {
-    match cmd {
-        CmdToken::Run => Command::Run(ShellCommand::new(script)),
-        CmdToken::Brew => Command::Brew(BrewCommand::new(script)),
-    }
-}
