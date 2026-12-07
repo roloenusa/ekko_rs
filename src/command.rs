@@ -34,8 +34,11 @@ pub struct ShellCommand<'a> {
 }
 
 
+#[derive(TokenParser)]
 pub enum Command<'a> {
+    #[cmd(key="run")]
     Run(ShellCommand<'a>),
+    #[cmd(key="brew")]
     Brew(BrewCommand<'a>),
 }
 
@@ -46,24 +49,6 @@ impl TaskCommand for Command<'_> {
             Self::Brew(command) => command.invocation(),
         }
     }
-}
-
-
-
-
-
-
-
-#[derive(TokenParser)]
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
-pub enum CmdToken {
-    // Keywords.
-    // Run(ShellCommand<'a>),
-    // Brew(BrewCommand<'a>),
-    #[cmd(key="run")]
-    Run,
-    #[cmd(key="brew")]
-    Brew,
 }
 
 pub fn get_cmd_struct(cmd: CmdToken, script: &str) -> Command<'_> {

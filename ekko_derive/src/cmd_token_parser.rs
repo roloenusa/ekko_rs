@@ -2,7 +2,7 @@ extern crate proc_macro;
 
 use std::{collections::HashMap};
 
-use syn::{Data, DeriveInput, LitStr};
+use syn::{spanned::Spanned, Data, DeriveInput, Error, Fields, GenericArgument, LitStr, PathArguments, Type};
 
 use proc_macro::{TokenStream};
 
@@ -11,50 +11,51 @@ use quote::{format_ident, quote};
 pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     let mut generated = quote! {};
 
-    // let enum_name = &ast.ident;
-    // let mut program = String::new();
-    // let mut flags= Vec::new();
-
-    // // Traverse through all the attributes on the structure.
-    // for attr in &ast.attrs {
-    //
-    //     // Found the attribute #[program(...)]
-    //     if attr.path().is_ident("program") {
-    //
-    //         let res = attr.parse_nested_meta(|meta| {
-    //             // Match `name = "..."`
-    //             if meta.path.is_ident("name") {
-    //                 let value = meta.value()?; // Consumes `=`
-    //                 let lit: LitStr = value.parse()?; // Parses the value
-    //                 program = lit.value();
-    //                 return Ok(());
-    //             }
-    //
-    //             // Match `flags = "..."`
-    //             if meta.path.is_ident("flags") {
-    //                 let value = meta.value()?; // Consumes `=`
-    //                 let lit: LitStr = value.parse()?; // Parses the value
-    //                 flags.push(lit.value());
-    //                 return Ok(());
-    //             }
-    //             Err(meta.error("expected `name = \"...\"`"))
-    //         });
-    //
-    //         if let Err(err) = res {
-    //             return err.to_compile_error().into();
-    //         }
-    //     }
-    // }
-
     let mut key_map = HashMap::new();
+
+    let mut errors = None;
+
     if let Data::Enum(ref data_enum) = ast.data {
         // Iterate over the fields of the struct
-        for field in &data_enum.variants {
+        for variant in &data_enum.variants {
 
-            let variant_name = &field.ident;
-            // println!("{}", variant_name);
+            let variant_name = &variant.ident;
 
-            for attr in &field.attrs {
+            // Match tuple variant: `key(...)`
+            if let Fields::Unnamed(ref fields) = variant.fields {
+
+                // The tuple should have exactly one element.
+                // Accumulate the error, and move on.
+                if fields.unnamed.len() != 1 {
+                    let e = Error::new(fields.span(), format!("expected exactly one field in tis command variant"));
+                    push_error(&mut errors, e);
+                    continue;
+                }
+
+                if let Some(first_field) = fields.unnamed.first() {
+                    // Match type path: `val<'a>`
+                    if let Type::Path(ref type_path) = first_field.ty {
+                        if let Some(segment) = type_path.path.segments.last() {
+                            let type_ident = &segment.ident; // `val`
+                            let mut lifetime_str = String::from("none");
+
+                            // Extract `<'a>` from angle-bracketed generic arguments
+                            if let PathArguments::AngleBracketed(ref args) = segment.arguments {
+                                for arg in &args.args {
+                                    if let GenericArgument::Lifetime(ref lt) = arg {
+                                        // `lt` is `syn::Lifetime` (`'a`), `lt.ident` is `a`
+                                        lifetime_str = lt.to_string();
+                                    }
+                                }
+                            }
+                            println!("variant: {variant_name}, type: {type_ident}, lifetime: {lifetime_str}");
+                        }
+                    }
+                }
+            }
+
+            // processing the #[cmd] macro for the variants
+            for attr in &variant.attrs {
                 // match the #[cmd] macro on the fields
                 if attr.path().is_ident("cmd") {
                     let res = attr.parse_nested_meta(|meta| {
@@ -72,68 +73,13 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
                     });
 
                     if let Err(err) = res {
-                        return err.to_compile_error().into();
+                        push_error(&mut errors, err);
                     }
                 }
             }
         }
-        // for field in &data_enum.fields {
-        //
-        //     // Parse through all the attributes
-        //     for attr in &field.attrs {
-        //
-        //         // match the #[arg] macro on the fields
-        //         if attr.path().is_ident("cmd") {
-        //
-        //             // This field has the #[arg] macro. Capture it
-        //             field_name = field
-        //                 .ident
-        //                 .as_ref();
-        //
-        //             // Process the macro now.
-        //             match &attr.meta {
-        //                 // this is matching #[cmd]. We do nothing.
-        //                 syn::Meta::Path(_) => (),
-        //
-        //                 // This is matching #[cmd(...)]
-        //                 syn::Meta::List(_) => {
-        //
-        //                     // Parse all the attributes in the macro.
-        //                     let res = attr.parse_nested_meta(|meta| {
-        //                         println!("--- texting {:#?}", field_name);
-        //                         // Match the #[arg(literal) part of the macro
-        //                         if meta.path.is_ident("key") {
-        //                             println!("--- found key {:#?}", field_name);
-        //                             return Ok(());
-        //                         }
-        //                         let path = &meta.path;
-        //
-        //                         Err(meta.error(format!(
-        //                             "unsupported argument `{}` in #[args(...)]",
-        //                             quote::quote!(#path)
-        //                         )))
-        //                     });
-        //
-        //                     if let Err(err) = res {
-        //                         return err.to_compile_error().into();
-        //                     }
-        //                 },
-        //
-        //                 // This is matching #[args = "..."]
-        //                 syn::Meta::NameValue(_) => {
-        //                     return syn::Error::new_spanned(attr, "expected `#[args]` or `#[args(...)]`")
-        //                         .to_compile_error()
-        //                         .into();
-        //                 }
-        //             }
-        //
-        //
-        //         }
-        //
-        //     }
-        // }
     }
-    // println!("{:#?}", &key_map);
+
     let mut match_arms = Vec::new();
 
     for (key, val) in &key_map {
@@ -154,50 +100,28 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     };
     generated.extend(expanded);
 
+    let expanded = quote! {
+        /// Enumerator that defines the Tokens the lexer
+        /// uses to match against keywords of a task.
+        #[derive(Clone, Debug, Eq, PartialEq, Hash)]
+        pub enum CmdToken {
+            Run,
+            Brew,
+        }
+    };
+    generated.extend(expanded);
 
-    // // If there is a field name, which there should always be, generate a constructor.
-    // if let Some(field_name) = field_name {
-    //     let expanded = quote! {
-    //         /// Constructor for the command.
-    //         impl<'a> #struct_name<'a> {
-    //             pub fn new(#field_name: &'a str) -> Self {
-    //                 Self { #field_name }
-    //             }
-    //         }
-    //     };
-    //     generated.extend(expanded);
-    // }
-    //
-    // // Now, we generate the implementation for TaskCommand.
-    // let expanded = quote! {
-    //     // Using anonymous here to allow multiple imports
-    //     use ::ekko_rs::command::TaskCommand as _;
-    //
-    //     /// Implements the TaskCommand trait.
-    //     impl<'a> ::ekko_rs::command::TaskCommand for #struct_name<'a> {
-    //         fn invocation(&self) -> ::ekko_rs::command::Invocation<'_> {
-    //
-    //             // Inject the flags from the macro
-    //             // This is repetition inside the vector
-    //             let mut arguments = vec![#(#flags), *];
-    //
-    //             // Split the script, or keep it as string, and inject it into the arguments
-    //             if !#is_literal {
-    //                 let mut split = self.#field_name.split(" ").collect();
-    //                 arguments.append(&mut split);
-    //             } else {
-    //                 arguments.push(self.#field_name);
-    //             }
-    //
-    //             // Build the final model
-    //             ::ekko_rs::command::Invocation {
-    //                 program: #program,
-    //                 args: arguments
-    //             }
-    //         }
-    //     }
-    // };
+    // Generate the errors for the compiler.
+    if let Some(errors) = errors {
+        generated.extend(errors.into_compile_error());
+    }
 
-    // generated.extend(expanded);
     generated.into()
+}
+
+fn push_error(errors: &mut Option<Error>, error: Error) {
+    match errors {
+        Some(existing) => existing.combine(error),
+        None => *errors = Some(error),
+    }
 }
