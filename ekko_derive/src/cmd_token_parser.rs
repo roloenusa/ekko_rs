@@ -1,6 +1,6 @@
 extern crate proc_macro;
 
-use std::{collections::HashMap};
+use std::collections::{HashMap, HashSet};
 
 use syn::{spanned::Spanned, Data, DeriveInput, Error, Fields, GenericArgument, LitStr, PathArguments, Type};
 
@@ -14,6 +14,9 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     let enum_name = &ast.ident;
     let mut variant_to_string = HashMap::new();
     let mut variant_to_type= HashMap::new();
+
+    // the `key=""` arg in must be unique.
+    let mut keys = HashSet::new();
 
     let mut errors = None;
 
@@ -78,6 +81,17 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
                             let value = meta.value()?;
                             let lit: LitStr = value.parse()?;
                             let key_val = lit.value();
+
+                            // Keys must be unique across.
+                            if keys.contains(&key_val) {
+                                let e = Error::new(
+                                    meta.path.span(),
+                                    format!("the key \"{key_val}\" is already in use")
+                                );
+                                push_error(&mut errors, e);
+                            }
+
+                            keys.insert(key_val.clone());
                             variant_to_string.insert(variant_name, key_val);
 
                             return Ok(());

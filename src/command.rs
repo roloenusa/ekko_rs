@@ -33,7 +33,6 @@ pub struct ShellCommand<'a> {
     script: &'a str,
 }
 
-
 #[derive(TokenParser)]
 pub enum Command<'a> {
     #[cmd(key="run")]
