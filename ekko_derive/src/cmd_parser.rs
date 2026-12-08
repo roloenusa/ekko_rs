@@ -1,6 +1,6 @@
 extern crate proc_macro;
 
-use syn::{Data, DeriveInput, LitStr};
+use syn::{spanned::Spanned, Data, DeriveInput, Error, LitStr};
 
 use proc_macro::{TokenStream};
 
@@ -26,6 +26,11 @@ pub fn impl_cmd_parse(ast: &DeriveInput) -> TokenStream {
                     let value = meta.value()?; // Consumes `=`
                     let lit: LitStr = value.parse()?; // Parses the value
                     program = lit.value();
+                    if program.is_empty() {
+                        let err = Error::new(meta.path.span(), "A program name is required");
+                        return Err(err)
+
+                    }
                     return Ok(());
                 }
 

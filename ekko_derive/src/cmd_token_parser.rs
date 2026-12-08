@@ -1,6 +1,6 @@
 extern crate proc_macro;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap};
 
 use syn::{spanned::Spanned, Data, DeriveInput, Error, Fields, GenericArgument, LitStr, PathArguments, Type};
 
@@ -16,7 +16,7 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     let mut variant_to_type= HashMap::new();
 
     // the `key=""` arg in must be unique.
-    let mut keys = HashSet::new();
+    let mut keys = HashMap::new();
 
     let mut errors = None;
 
@@ -32,7 +32,7 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
                 // The tuple should have exactly one element.
                 // Accumulate the error, and move on.
                 if fields.unnamed.len() != 1 {
-                    let e = Error::new(fields.span(), format!("expected exactly one field in tis command variant"));
+                    let e = Error::new(fields.span(), "expected exactly one field in tis command variant");
                     push_error(&mut errors, e);
                     continue;
                 }
@@ -83,15 +83,22 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
                             let key_val = lit.value();
 
                             // Keys must be unique across.
-                            if keys.contains(&key_val) {
+                            if key_val.is_empty() {
                                 let e = Error::new(
+                                    meta.path.span(),
+                                    "the key cannot be empty"
+                                );
+                                push_error(&mut errors, e);
+                            } else if let Some(&first_span) = keys.get(&key_val) {
+                                let mut e = Error::new(
                                     meta.path.span(),
                                     format!("the key \"{key_val}\" is already in use")
                                 );
+                                e.combine(Error::new(first_span, "First seen here"));
                                 push_error(&mut errors, e);
+                            } else {
+                                keys.insert(key_val.clone(), meta.path.span());
                             }
-
-                            keys.insert(key_val.clone());
                             variant_to_string.insert(variant_name, key_val);
 
                             return Ok(());
