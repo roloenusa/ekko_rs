@@ -32,12 +32,10 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
                 // The tuple should have exactly one element.
                 // Accumulate the error, and move on.
                 if fields.unnamed.len() != 1 {
-                    let e = Error::new(fields.span(), "expected exactly one field in tis command variant");
+                    let e = Error::new(fields.span(), "expected exactly one field in this command variant");
                     push_error(&mut errors, e);
-                    continue;
-                }
 
-                if let Some(first_field) = fields.unnamed.first() {
+                } else if let Some(first_field) = fields.unnamed.first() {
                     // Match type path: `val<'a>`
                     if let Type::Path(ref type_path) = first_field.ty {
                         if let Some(segment) = type_path.path.segments.last() {
@@ -156,6 +154,28 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     };
     generated.extend(expanded);
 
+    // Generate the errors for the compiler.
+    if let Some(errors) = errors {
+        // generated.extend(errors.into_compile_error());
+        let diagnostics = errors.into_compile_error();
+
+        generated.extend(quote!{
+            impl TaskCommand for #enum_name<'_> {
+                fn invocation(&self) -> Invocation<'_> {
+                    unreachable!()
+                }
+            }
+
+
+            pub fn get_cmd_struct(_cmd: CmdToken, _script: &str) -> #enum_name<'_> {
+                unreachable!()
+            }
+
+            #diagnostics
+        });
+        return generated.into()
+    }
+
     // This generates the implementation for the TaskCommand for the data enum.
     // This effectively maps the TaskCommand to the actual run of the task via
     // `command.invocation()`
@@ -199,10 +219,6 @@ pub fn impl_token_parser(ast: &DeriveInput) -> TokenStream {
     };
     generated.extend(expanded);
 
-    // Generate the errors for the compiler.
-    if let Some(errors) = errors {
-        generated.extend(errors.into_compile_error());
-    }
 
     generated.into()
 }
