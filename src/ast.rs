@@ -7,7 +7,7 @@
 //! Every text-bearing node borrows `&'a str` from the source, so the lifetime
 //! `'a` rides down from `File` to the leaves, exactly like `Token<'a>`.
 
-use crate::{command::TaskCommand, token::Span};
+use crate::{command::{Command, TaskCommand}, token::Span};
 
 /// A name as written in the source (a task or group identifier).
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -24,7 +24,7 @@ impl<'a> Ident<'a> {
 pub struct Task<'a> {
     pub name: Ident<'a>,
     pub needs: Vec<Ref<'a>>,
-    pub run: Box<dyn TaskCommand + 'a>,
+    pub run: Command<'a>,
 }
 
 impl<'a> Task<'a> {

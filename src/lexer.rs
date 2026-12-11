@@ -1,4 +1,4 @@
-use crate::token::{CmdToken, Span, Spanned, Token};
+use crate::{command, token::{Span, Spanned, Token}};
 
 /// What can go wrong while lexing.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,6 +33,10 @@ pub fn lex(src: &str) -> Result<Vec<Spanned<'_>>, LexError> {
     while let Some(&(i, c)) = it.peek() {
         match curr_lex {
             LexType::String => match c {
+                '\\' => {
+                    it.next();
+                    it.next();
+                }
                 '"' => {
                     let token = Token::Str(&src[start + 1..i]);
                     let span = Spanned {
@@ -131,14 +135,28 @@ pub fn lex(src: &str) -> Result<Vec<Spanned<'_>>, LexError> {
 }
 
 fn process_lex(lex: &str) -> Token<'_> {
-    match lex {
-        "group" => Token::Group,
-        "task" => Token::Task,
-        "needs" => Token::Needs,
-        "run" => Token::Cmd(CmdToken::Run),
-        "brew" => Token::Cmd(CmdToken::Brew),
-        string => Token::Ident(string),
+    if let Some(token) = process_keywords(lex) {
+        return token
     }
+
+    if let Some(token) = process_cmds(lex) {
+        return token
+    }
+
+    Token::Ident(lex)
+}
+
+fn process_keywords(lex: &str) -> Option<Token<'_>> {
+    match lex {
+        "group" => Some(Token::Group),
+        "task" => Some(Token::Task),
+        "needs" => Some(Token::Needs),
+        _ => None,
+    }
+}
+
+fn process_cmds(lex: &str) -> Option<Token<'_>> {
+    command::process_cmd_token(lex).map(Token::Cmd)
 }
 
 /// Convert a byte offset into a 1-based `(line, column)`.
@@ -186,6 +204,8 @@ fn is_whitespace(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::command::CmdToken;
+
     use super::*;
 
     /// Build an expected spanned token without the struct-literal noise.

@@ -1,3 +1,5 @@
+use ekko_derive::{CmdParser, TokenParser};
+
 use crate::ast::pad;
 
 pub trait TaskCommand {
@@ -16,34 +18,25 @@ impl<'a> Invocation<'a> {
     }
 }
 
-pub struct BrewCommand<'a> {
+#[derive(CmdParser)]
+#[program(name="brew")]
+pub struct BrewCommand<'a>
+{
+    #[arg]
     arguments: &'a str,
 }
 
-impl<'a> BrewCommand<'a> {
-    pub fn new(arguments: &'a str) -> Self {
-        Self { arguments }
-    }
-}
-
-impl<'a> TaskCommand for BrewCommand<'a> {
-    fn invocation(&self) -> Invocation<'_> {
-        Invocation { program: "brew", args: self.arguments.split(' ').collect() }
-    }
-}
-
+#[derive(CmdParser)]
+#[program(name="sh", flags="-c")]
 pub struct ShellCommand<'a> {
+    #[arg(literal)]
     script: &'a str,
 }
 
-impl<'a> ShellCommand<'a> {
-    pub fn new(script: &'a str) -> Self {
-        Self { script }
-    }
-}
-
-impl<'a> TaskCommand for ShellCommand<'a> {
-    fn invocation(&self) -> Invocation<'_> {
-        Invocation { program: "sh", args: vec!["-c", self.script] }
-    }
+#[derive(TokenParser)]
+pub enum Command<'a> {
+    #[cmd(key="run")]
+    Run(ShellCommand<'a>),
+    #[cmd(key="brew")]
+    Brew(BrewCommand<'a>),
 }

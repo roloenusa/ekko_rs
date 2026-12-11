@@ -11,37 +11,16 @@
 //! group := "group" IDENT "{" task* "}"
 //! task  := "task" IDENT "{" attr* "}"
 //! attr  := "needs" ref | "run" STR
-//! ref   := IDENT ("." IDENT)*
-//! ```
+//! ref   := IDENT ("." IDENT)* ```
 //!
 //! Lifetime note: `parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, _>`.
 //! The returned `File` borrows `'a` from the *source text the tokens point
 //! into*, not from the token slice. The `Vec<Spanned>` can be dropped and the
 //! `&'a str`s inside the returned tree still point at the original source.
 
-use std::collections::HashMap;
-
 use crate::ast::{File, Group, Ident, Item, Ref, Task};
-use crate::command::{BrewCommand, ShellCommand, TaskCommand};
-use crate::token::{CmdToken, Span, Spanned, Token};
-
-type CommandFactory = for<'src> fn(&'src str) -> Box<dyn TaskCommand + 'src>;
-
-fn default_commands() -> HashMap<CmdToken, CommandFactory> {
-    HashMap::from([
-        (CmdToken::Run, build_shell as CommandFactory),
-        (CmdToken::Brew, build_brew as CommandFactory),
-    ])
-}
-
-fn build_shell(script: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(ShellCommand::new(script))
-}
-
-fn build_brew(arguments: &str) -> Box<dyn TaskCommand + '_> {
-    Box::new(BrewCommand::new(arguments))
-}
-
+use crate::command::{get_cmd_struct, CmdToken, Command};
+use crate::token::{Span, Spanned, Token};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum ParseError {
@@ -56,7 +35,6 @@ pub enum ParseError {
 struct Parser<'t, 'a> {
     tokens: &'t [Spanned<'a>],
     pos: usize,
-    commands: HashMap<CmdToken, CommandFactory>
 }
 
 impl<'t, 'a> Parser<'t, 'a> {
@@ -223,7 +201,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// Parse a run.
     ///
     /// This is just a string with the command to run on the system.
-    fn run(&mut self) -> Result<Box<dyn TaskCommand + 'a>, ParseError> {
+    fn run(&mut self) -> Result<Command<'a>, ParseError> {
         let cmd = self.consume_cmd()?;
 
         let (tok, span) = self.consume()?;
@@ -232,9 +210,8 @@ impl<'t, 'a> Parser<'t, 'a> {
             _ => return Err(ParseError::UnexpectedToken { span }),
         };
 
-        let function = self.commands.get(&cmd).expect("Missing command");
-
-        Ok(function(s))
+        // Ok(get_cmd_struct(cmd, s))
+        Ok(get_cmd_struct(cmd, s))
     }
 
     /// Parse needs
@@ -291,14 +268,14 @@ impl<'t, 'a> Parser<'t, 'a> {
 
 /// Parse a token stream into a `File`, or report the first error.
 pub fn parse<'a>(tokens: &[Spanned<'a>]) -> Result<File<'a>, ParseError> {
-    let mut parser = Parser { tokens, pos: 0, commands: default_commands() };
+    let mut parser = Parser { tokens, pos: 0 };
     parser.file()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lexer::lex;
+    use crate::{command::TaskCommand, lexer::lex};
 
     /// Lex then parse, panicking on either failure. Note the return type:
     /// `File<'_>` borrows from `src`, not from the local token vec, which is the
