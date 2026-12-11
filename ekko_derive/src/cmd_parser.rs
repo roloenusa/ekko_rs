@@ -139,7 +139,7 @@ pub fn impl_cmd_parse(ast: &DeriveInput) -> TokenStream {
 
                 // Split the script, or keep it as string, and inject it into the arguments
                 if !#is_literal {
-                    let mut split = self.#field_name.split(" ").collect();
+                    let mut split = self.#field_name.split_ascii_whitespace().collect();
                     arguments.append(&mut split);
                 } else {
                     arguments.push(self.#field_name);

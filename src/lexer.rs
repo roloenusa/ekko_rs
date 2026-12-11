@@ -33,6 +33,10 @@ pub fn lex(src: &str) -> Result<Vec<Spanned<'_>>, LexError> {
     while let Some(&(i, c)) = it.peek() {
         match curr_lex {
             LexType::String => match c {
+                '\\' => {
+                    it.next();
+                    it.next();
+                }
                 '"' => {
                     let token = Token::Str(&src[start + 1..i]);
                     let span = Spanned {
